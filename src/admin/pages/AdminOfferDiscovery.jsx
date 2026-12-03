@@ -6,6 +6,7 @@ import { useAdminToast } from '../components/AdminToast'
 import { adminService } from '../services/adminService'
 import { offerDiscoveryService } from '../services/offerDiscoveryService'
 import { integrationPendencies, offerSourceWarnings } from '../utils/offerSearchDiagnostics.js'
+import { browserSearchWarning, detectOfferExtension, searchOffersInBrowser } from '../utils/browserOfferSearch.js'
 import { storeAiImportPreview } from '../utils/aiImportTransfer'
 import { getAiOffer, getAiPayload, mergeAiImportPreview } from '../utils/aiImportContract'
 import { resolveOfferRegistration } from '../utils/offerRegistration'
@@ -205,16 +206,31 @@ export default function AdminOfferDiscovery({ embedded = false }) {
     setLoading(true)
     setError('')
     try {
+      const extra = []
+      let candidatosNavegador
+      if (store !== 'SHOPEE') {
+        // As lojas bloqueiam o servidor; com a extensão, a busca roda neste Chrome.
+        const extension = await detectOfferExtension()
+        if (extension) {
+          const browser = await searchOffersInBrowser({ loja: store, consulta: term, limite: Math.min(Number(limit) || 24, 60) })
+          const warning = browserSearchWarning(browser, OFFER_STORES[store])
+          if (warning) extra.push(warning)
+          if (browser.ok && !browser.erro) candidatosNavegador = browser.itens
+        } else {
+          extra.push('Instale ou atualize a extensão Criabyte (0.5.0+) para pesquisar pelo seu navegador: as lojas bloqueiam a busca feita pelo servidor.')
+        }
+      }
       const payload = await offerDiscoveryService.search({
         loja: store,
         consulta: term,
         limite: Number(limit) || 24,
         somentePromocoes: onlyPromotions,
+        candidatosNavegador,
       })
       const items = Array.isArray(payload?.itens) ? payload.itens : []
       setStoreSearchUrl(affiliateUrl(payload.urlBusca))
       setResults(items)
-      setSearchWarnings([...(Array.isArray(payload?.avisos) ? payload.avisos : []), ...offerSourceWarnings(payload?.diagnostico)])
+      setSearchWarnings([...extra, ...(Array.isArray(payload?.avisos) ? payload.avisos : []), ...offerSourceWarnings(payload?.diagnostico)])
       setAnalyses({})
       setCatalogReviews({})
       if (!items.length && !payload.avisos?.length) toast.show('Nenhum anúncio compatível com essa pesquisa.', 'alerta')

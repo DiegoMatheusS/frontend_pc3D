@@ -1,6 +1,7 @@
 // Traduz o diagnóstico do ProjetoIA em avisos que dizem qual etapa falhou.
 const ORIGINS = {
   API_MERCADO_LIVRE: 'API do Mercado Livre',
+  NAVEGADOR_LOJA: 'Busca no seu navegador',
   LISTAGEM_LOJA: 'Busca na loja',
   INDICE_WEB: 'Índice web',
   DETALHE: 'Leitura do anúncio',

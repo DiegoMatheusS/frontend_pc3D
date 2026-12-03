@@ -10,7 +10,7 @@ export const offerDiscoveryService = {
     return apiRequest(store === "SHOPEE" ? '/api/admin/busca-ofertas/shopee/status' : '/api/admin/busca-ofertas/descobrir/status')
   },
 
-  async search({ loja = "SHOPEE", consulta, limite = 24, somentePromocoes = false } = {}) {
+  async search({ loja = "SHOPEE", consulta, limite = 24, somentePromocoes = false, candidatosNavegador } = {}) {
     const payload = await apiRequest(loja === 'SHOPEE' ? '/api/admin/busca-ofertas/shopee/produtos' : '/api/admin/busca-ofertas/descobrir', {
       method: 'POST',
       body: {
@@ -18,6 +18,7 @@ export const offerDiscoveryService = {
         consulta: String(consulta || '').trim(),
         limite: Math.min(Math.max(Number(limite) || 24, 1), 100),
         somentePromocoes: Boolean(somentePromocoes),
+        ...(loja !== 'SHOPEE' && Array.isArray(candidatosNavegador) ? { candidatosNavegador } : {}),
       },
     })
     const response = asObject(payload)
