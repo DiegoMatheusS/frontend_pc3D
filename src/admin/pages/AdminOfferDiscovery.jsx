@@ -5,6 +5,7 @@ import { AdminPageHeader } from '../components/AdminCommon'
 import { useAdminToast } from '../components/AdminToast'
 import { adminService } from '../services/adminService'
 import { offerDiscoveryService } from '../services/offerDiscoveryService'
+import { integrationPendencies, offerSourceWarnings } from '../utils/offerSearchDiagnostics.js'
 import { storeAiImportPreview } from '../utils/aiImportTransfer'
 import { getAiOffer, getAiPayload, mergeAiImportPreview } from '../utils/aiImportContract'
 import { resolveOfferRegistration } from '../utils/offerRegistration'
@@ -213,7 +214,7 @@ export default function AdminOfferDiscovery({ embedded = false }) {
       const items = Array.isArray(payload?.itens) ? payload.itens : []
       setStoreSearchUrl(affiliateUrl(payload.urlBusca))
       setResults(items)
-      setSearchWarnings(Array.isArray(payload?.avisos) ? payload.avisos : [])
+      setSearchWarnings([...(Array.isArray(payload?.avisos) ? payload.avisos : []), ...offerSourceWarnings(payload?.diagnostico)])
       setAnalyses({})
       setCatalogReviews({})
       if (!items.length && !payload.avisos?.length) toast.show('Nenhum anúncio compatível com essa pesquisa.', 'alerta')
@@ -366,6 +367,9 @@ export default function AdminOfferDiscovery({ embedded = false }) {
         {storeSearchUrl && <a href={storeSearchUrl} target="_blank" rel="noopener noreferrer">Abrir busca na loja</a>}
         <span>{status?.projetoIaConfigurado ? 'Integração pronta para consulta.' : 'A busca precisa do ProjetoIA configurado no backend.'}</span>
       </div>
+      {store !== 'SHOPEE' && integrationPendencies(status).length > 0 && <ul className="admin-inline-warning admin-discovery-pendencies" aria-label="Pendências do ProjetoIA">
+        {integrationPendencies(status).map((item) => <li key={item}>{item}</li>)}
+      </ul>}
     </section>
 
     {error && <div className="admin-form-error admin-discovery-error">{error}</div>}
