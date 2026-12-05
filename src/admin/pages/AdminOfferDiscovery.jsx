@@ -1,4 +1,4 @@
-import { OFFER_STORES, offerStore, affiliateUrl } from '../utils/offerSearchIntent.js'
+import { OFFER_STORES, offerStore, affiliateUrl, withMagazineVoceAffiliate } from '../utils/offerSearchIntent.js'
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { AdminPageHeader } from '../components/AdminCommon'
@@ -227,7 +227,7 @@ export default function AdminOfferDiscovery({ embedded = false }) {
         somentePromocoes: onlyPromotions,
         candidatosNavegador,
       })
-      const items = Array.isArray(payload?.itens) ? payload.itens : []
+      const items = Array.isArray(payload?.itens) ? payload.itens.map(withMagazineVoceAffiliate) : []
       setStoreSearchUrl(affiliateUrl(payload.urlBusca))
       setResults(items)
       setSearchWarnings([...extra, ...(Array.isArray(payload?.avisos) ? payload.avisos : []), ...offerSourceWarnings(payload?.diagnostico)])

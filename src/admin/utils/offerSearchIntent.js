@@ -30,4 +30,10 @@ export function matchesOfferSearch(query,title){
 }
 export const OFFER_STORES={SHOPEE:'Shopee',MERCADO_LIVRE:'Mercado Livre',MAGALU:'Magazine Luiza',AMAZON:'Amazon'}
 export function offerStore(item){return item?.marketplace||'SHOPEE'}
+// Loja de afiliado do Diego no Magazine Você: mesmo caminho do produto da Magalu,
+// com o prefixo da loja (magazineluiza.com.br/<slug>/p/... -> magazinevoce.com.br/magazinecriabyte/<slug>/p/...).
+export const MAGAZINE_VOCE_LOJA='magazinecriabyte'
+export function magazineVoceUrl(value){try{const u=new URL(String(value??'').trim());if(!['http:','https:'].includes(u.protocol)||u.username||u.password)return '';if(!/^((www|m)\.)?magazineluiza\.com\.br$/i.test(u.hostname)||u.pathname.length<2)return '';return `https://www.magazinevoce.com.br/${MAGAZINE_VOCE_LOJA}${u.pathname}${u.search}${u.hash}`}catch{return ''}}
+// Preenche o link afiliado das ofertas da Magalu com a loja do Magazine Você, sem trocar um link colado à mão.
+export function withMagazineVoceAffiliate(item){if(!item||offerStore(item)!=='MAGALU'||affiliateUrl(item.urlAfiliada))return item;const url=magazineVoceUrl(item.urlOriginal);return url?{...item,urlAfiliada:url}:item}
 export function affiliateUrl(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)&&!u.username&&!u.password?u.href:''}catch{return ''}}
