@@ -251,6 +251,33 @@ export function normalizeSpec(schema, values) {
   return output
 }
 
+// A ficha técnica é opcional no cadastro: campos marcados com * só são
+// exigidos pelo backend quando a especificação é enviada. Sem eles, o
+// hardware é salvo sem a especificação (rascunho) e os dados parciais ficam
+// guardados para completar depois.
+function isMissing(value) {
+  return value === undefined || (Array.isArray(value) && !value.length)
+}
+
+export function specForSave(schema, values) {
+  if (!schema) return { spec: undefined, missing: [], partial: {} }
+  const normalized = normalizeSpec(schema, values)
+  const missing = schema.fields
+    .filter(([key, , , required]) => required && isMissing(normalized[key]))
+    .map(([, label]) => label)
+  for (const repeater of schema.repeaters || []) {
+    const rows = normalized[repeater.key]
+    if (!Array.isArray(rows)) continue
+    const complete = rows.filter((row) => repeater.fields.every(([key, , , required]) => !required || !isMissing(row[key])))
+    if (complete.length !== rows.length) missing.push(`${repeater.title} incompletos`)
+    normalized[repeater.key] = complete
+  }
+  const partial = Object.fromEntries(Object.entries(normalized)
+    .filter(([, value]) => !isMissing(value) && !(Array.isArray(value) && !value.length)))
+  const topLevelComplete = schema.fields.every(([key, , , required]) => !required || !isMissing(normalized[key]))
+  return { spec: topLevelComplete ? normalized : undefined, missing, partial }
+}
+
 function displayValue(type, value) {
   if ((type === 'csv' || type === 'csvNumber') && Array.isArray(value)) return value.join(', ')
   if (type === 'date' && value) return String(value).slice(0, 10)
@@ -267,7 +294,7 @@ function FieldControl({ field, value, onChange, idPrefix }) {
   }
   if (type === 'select') {
     const options = Array.isArray(optionsOrPlaceholder) ? optionsOrPlaceholder : []
-    return <div className="admin-field"><label htmlFor={id}>{label}{required ? ' *' : ''}</label><select id={id} className="admin-select" required={required} value={display} onChange={(e) => onChange(e.target.value)}><option value="">Selecione</option>{options.map((option) => <option key={option} value={option}>{option.replaceAll('_', ' ')}</option>)}</select></div>
+    return <div className="admin-field"><label htmlFor={id}>{label}{required ? ' *' : ''}</label><select id={id} className="admin-select" value={display} onChange={(e) => onChange(e.target.value)}><option value="">Selecione</option>{options.map((option) => <option key={option} value={option}>{option.replaceAll('_', ' ')}</option>)}</select></div>
   }
   if (type === 'multiSelect') {
     const options = Array.isArray(optionsOrPlaceholder) ? optionsOrPlaceholder : []
@@ -275,12 +302,12 @@ function FieldControl({ field, value, onChange, idPrefix }) {
     return <div className="admin-field"><label>{label}{required ? ' *' : ''}</label><div className="admin-multi-select">{options.map((option) => {
       const checked = selected.includes(option)
       return <label className="admin-multi-select-option" key={option}><input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked ? [...selected, option] : selected.filter((item) => item !== option))} /> <span>{option.replaceAll('_', ' ')}</span></label>
-    })}</div>{required && !selected.length && <small>Selecione pelo menos uma interface.</small>}</div>
+    })}</div></div>
   }
   if (type === 'textarea') {
-    return <div className="admin-field full"><label htmlFor={id}>{label}{required ? ' *' : ''}</label><textarea id={id} className="admin-textarea admin-textarea--compact" required={required} value={display} onChange={(e) => onChange(e.target.value)} placeholder={typeof optionsOrPlaceholder === 'string' ? optionsOrPlaceholder : undefined} /></div>
+    return <div className="admin-field full"><label htmlFor={id}>{label}{required ? ' *' : ''}</label><textarea id={id} className="admin-textarea admin-textarea--compact" value={display} onChange={(e) => onChange(e.target.value)} placeholder={typeof optionsOrPlaceholder === 'string' ? optionsOrPlaceholder : undefined} /></div>
   }
-  return <div className="admin-field"><label htmlFor={id}>{label}{required ? ' *' : ''}</label><input id={id} className="admin-input" type={type === 'number' ? 'number' : type === 'date' ? 'date' : 'text'} step={type === 'number' ? 'any' : undefined} min={type === 'number' ? '0' : undefined} required={required} value={display} onChange={(e) => onChange(e.target.value)} placeholder={typeof optionsOrPlaceholder === 'string' ? optionsOrPlaceholder : undefined} /></div>
+  return <div className="admin-field"><label htmlFor={id}>{label}{required ? ' *' : ''}</label><input id={id} className="admin-input" type={type === 'number' ? 'number' : type === 'date' ? 'date' : 'text'} step={type === 'number' ? 'any' : undefined} min={type === 'number' ? '0' : undefined} value={display} onChange={(e) => onChange(e.target.value)} placeholder={typeof optionsOrPlaceholder === 'string' ? optionsOrPlaceholder : undefined} /></div>
 }
 
 function RepeaterEditor({ definition, rows = [], onChange }) {

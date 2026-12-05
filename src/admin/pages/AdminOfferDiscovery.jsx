@@ -89,6 +89,9 @@ function expectedDestination(category) {
   return 'PRODUTO'
 }
 
+const QUICK_IMPORT_TIMEOUT_MS = 60000
+const QUICK_RESEARCH_TIMEOUT_MS = 30000
+
 function destinationRoute(destination) {
   if (destination === 'PC_MONTADO') return '/admin/montados/novo'
   if (destination === 'NOTEBOOK') return '/admin/notebooks/novo'
@@ -241,7 +244,9 @@ export default function AdminOfferDiscovery({ embedded = false }) {
     }
   }
 
-  async function analyze(item) {
+  // No "Cadastrar" o admin espera a coleta; limita o tempo para não travar a tela
+  // quando a loja bloqueia a coleta ou a IA está indisponível.
+  async function analyze(item, { quick = false } = {}) {
     const key = item._key
     const category = item._category
     const initialDestination = expectedDestination(category)
@@ -255,7 +260,7 @@ export default function AdminOfferDiscovery({ embedded = false }) {
         // Envia a categoria inferida quando ela é conhecida. Isso ativa o
         // enriquecimento técnico das peças e preserva PC/Notebook como destino.
         preview = url
-          ? await adminService.ai.importLink(url, category !== 'PRODUTO' ? category : undefined)
+          ? await adminService.ai.importLink(url, category !== 'PRODUTO' ? category : undefined, quick ? { timeoutMs: QUICK_IMPORT_TIMEOUT_MS } : {})
           : fallbackPreview(item, category)
         if (preview?.iaDisponivel === false) collectionWarning = 'A loja não confirmou todos os dados do anúncio. Revise o preço e as especificações antes de publicar.'
       } catch (cause) {
@@ -304,7 +309,9 @@ export default function AdminOfferDiscovery({ embedded = false }) {
         category: registrationCategory,
         schemaFor: (value) => hardwareSchemaFor(value) || productSchemaFor(value), buildAnalysis,
         listingVerified: Boolean(item.dadosTecnicos) || (preview?.iaDisponivel === true && !preview?.resultadoProdutoIa?.erro),
-        researchSpecifications: HARDWARE_CATEGORIES.has(registrationCategory) ? adminService.hardwares.researchSpecifications : null,
+        researchSpecifications: HARDWARE_CATEGORIES.has(registrationCategory)
+          ? (body) => adminService.hardwares.researchSpecifications(body, quick ? { timeoutMs: QUICK_RESEARCH_TIMEOUT_MS } : {})
+          : null,
       })
       mergedPreview = completed.preview
       collectionWarning = [collectionWarning, completed.descriptionWarning].filter(Boolean).join(' ')
@@ -333,7 +340,7 @@ export default function AdminOfferDiscovery({ embedded = false }) {
     setCheckingId(item._key)
     setError('')
     try {
-      const analysis = analyses[item._key] || await analyze(item)
+      const analysis = analyses[item._key] || await analyze(item, { quick: true })
       if (analysis?.availability === false) {
         toast.show('A loja informou que este anúncio está indisponível.', 'alerta')
         return
@@ -422,7 +429,7 @@ export default function AdminOfferDiscovery({ embedded = false }) {
             <div className="admin-discovery-actions">
               {(item.urlAfiliada || item.urlOriginal) && <a className="btn btn-secundario btn-pequeno" href={affiliateUrl(item.urlAfiliada) || item.urlOriginal} target="_blank" rel="noopener noreferrer">Ver anúncio</a>}
               <button className="btn btn-secundario btn-pequeno" type="button" disabled={analyzingId !== null} onClick={() => analyze(item)}>{analyzingId === item._key ? 'Analisando...' : analysis ? 'Analisar novamente' : 'Analisar'}</button>
-              <button className="btn btn-primario btn-pequeno" type="button" disabled={availability === false || analyzingId !== null || checkingId !== null} onClick={() => register(item)}>{checkingId === item._key ? 'Verificando catálogo...' : 'Cadastrar'}</button>
+              <button className="btn btn-primario btn-pequeno" type="button" disabled={availability === false || analyzingId !== null || checkingId !== null} onClick={() => register(item)}>{checkingId === item._key ? (analyzingId === item._key ? 'Coletando dados...' : 'Verificando catálogo...') : 'Cadastrar'}</button>
             </div>
 
             {review && <div className="admin-discovery-analysis">
