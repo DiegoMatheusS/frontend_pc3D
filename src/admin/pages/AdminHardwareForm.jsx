@@ -5,7 +5,7 @@ import { useAuth } from '../../contexts/authContext'
 import { adminService } from '../services/adminService'
 import { AdminBack, AdminError, AdminLoading, AdminPageHeader } from '../components/AdminCommon'
 import { useAdminToast } from '../components/AdminToast'
-import { AdminTechnicalFields, hardwareSchemaFor, normalizeSpec, readSpec } from '../components/AdminTechnicalFields'
+import { AdminTechnicalFields, hardwareSchemaFor, normalizeSpec, readSpec, specForSave } from '../components/AdminTechnicalFields'
 import { readAiImportPreview, clearAiImportPreview } from '../utils/aiImportTransfer'
 import { getAiConflicts, getAiDiagnostics, getAiOffer, getAiPayload, getAiReadiness, getAiReconciliation } from '../utils/aiImportContract'
 import { mergeResearchGaps, technicalResearchFromPreview } from '../utils/technicalResearch'
@@ -338,7 +338,18 @@ export default function AdminHardwareForm() {
         mediaPrecoHardware: averagePrice,
         especificacoes: specs, publicado: draft ? false : Boolean(form.publicado), ativo: Boolean(form.ativo),
       }
-      if (schema) fullBody[schema.key] = normalizeSpec(schema, technical)
+      // Ficha técnica é opcional: sem os campos obrigatórios do backend, salva
+      // sem a especificação (rascunho) e guarda o que já foi preenchido.
+      const technicalSave = specForSave(schema, technical)
+      const incompleteSpec = Boolean(schema) && !technicalSave.spec
+      if (incompleteSpec && Object.keys(technicalSave.partial).length) {
+        specs = { ...specs, fichaTecnicaParcial: technicalSave.partial }
+        fullBody.especificacoes = specs
+      }
+      if (schema && technicalSave.spec) fullBody[schema.key] = technicalSave.spec
+      const originalHadSpec = Boolean(schema && editing && specForSave(schema, originalTechnicalRef.current || {}).spec)
+      const forceDraft = incompleteSpec && !originalHadSpec && !draft && Boolean(form.publicado)
+      if (forceDraft) fullBody.publicado = false
 
       let body = fullBody
       if (editing) {
@@ -373,12 +384,12 @@ export default function AdminHardwareForm() {
         if (averagePrice !== (original.mediaPrecoHardware === '' || original.mediaPrecoHardware == null ? null : Number(original.mediaPrecoHardware))) body.mediaPrecoHardware = averagePrice
         if (JSON.stringify(specs) !== JSON.stringify(originalSpecsRef.current || {})) body.especificacoes = specs
 
-        const nextPublished = draft ? false : Boolean(form.publicado)
+        const nextPublished = draft || forceDraft ? false : Boolean(form.publicado)
         if (nextPublished !== Boolean(original.publicado)) body.publicado = nextPublished
         if (Boolean(form.ativo) !== Boolean(original.ativo)) body.ativo = Boolean(form.ativo)
 
-        if (schema) {
-          const currentTechnical = normalizeSpec(schema, technical)
+        if (schema && technicalSave.spec) {
+          const currentTechnical = technicalSave.spec
           const originalTechnical = normalizeSpec(schema, originalTechnicalRef.current || {})
           if (JSON.stringify(currentTechnical) !== JSON.stringify(originalTechnical)) body[schema.key] = currentTechnical
         }
@@ -392,7 +403,7 @@ export default function AdminHardwareForm() {
 
       const saved = editing ? await adminService.hardwares.update(id, body) : await adminService.hardwares.create(body)
       if (editing) {
-        const nextPublished = draft ? false : Boolean(form.publicado)
+        const nextPublished = draft || forceDraft ? false : Boolean(form.publicado)
         const nextForm = { ...form, publicado: nextPublished }
         setForm(nextForm)
         originalFormRef.current = structuredClone(nextForm)
@@ -400,7 +411,9 @@ export default function AdminHardwareForm() {
         originalSpecsRef.current = structuredClone(specs)
       }
       setDirty(false)
-      toast.show(draft ? 'Hardware salvo como rascunho.' : 'Hardware salvo.')
+      if (incompleteSpec) {
+        toast.show(`${forceDraft ? 'Hardware salvo como rascunho' : 'Hardware salvo'} sem a ficha técnica completa (falta: ${technicalSave.missing.join(', ')}). Complete depois para publicar.`, 'alerta')
+      } else toast.show(draft ? 'Hardware salvo como rascunho.' : 'Hardware salvo.')
       if (editing) navigate(`/admin/hardwares/${saved?.id || id}`, { replace: true })
       else navigate('/admin/hardwares', { replace: true })
     } catch (err) {
